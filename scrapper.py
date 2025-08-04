@@ -4,17 +4,18 @@ import re
 import pandas as pd
 from selenium.common.exceptions import NoSuchElementException
 
-
+#Define alguns argumentos para colocar no driver
 options = webdriver.ChromeOptions()
 options.add_argument('--no-sandbox')
 options.add_argument('--headless=new')  
+#Inicia o driver
 driver = webdriver.Chrome(options=options)
 
 
 
 
 
-
+#Cria listas para armazenar informações do scrapping
 titles = []
 star_rating = []
 prices = []
@@ -25,14 +26,14 @@ images = []
 
 
 
-
+#Inicia o loop pelas paginas do site
 for i in range(1,51):
 
     driver.get(f'https://books.toscrape.com/catalogue/page-{i}.html')
     
     links = []
 
-
+        
     start_rating_element = driver.find_elements(By.XPATH, "//p[contains(@class, 'star-rating')]")
 
     title_element = driver.find_elements(By.TAG_NAME,'h3')

@@ -19,12 +19,12 @@ df = pd.read_csv('Livros.csv')
 
 
 
-
+#CONSTANTES NECESSÁRIAS PARA AUTENTICAÇÃO JWT
 SECRET_KEY = "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-
+#Banco de dados fake para teste 
 fake_users_db = {
     "admin": {
         "username": "admin",
@@ -110,7 +110,9 @@ async def refresh_token(current_user: TokenData = Depends(get_current_user)):
     new_token = create_access_token(data={"sub": current_user.username, "role": current_user.role})
     return {"access_token": new_token, "token_type": "bearer"}
 
+#Tratamento do banco de dados de livros gerados no scrapping
 
+#Gere um dicionário que será usado num map para converter o star_rating de texto para número
 word_to_num = {
 
 'One':1,
@@ -121,37 +123,40 @@ word_to_num = {
 
 }
 
-
+#Converte o star_rating de texto para número
 df['star_rating'] = df['star_rating'].map(word_to_num).astype(int)
 
 
-
+#Trata os preços, pra transformar em número
 df['prices'] = df['prices'].str.replace('£','').astype(float)
 
-
+#Cria um encoding para categorias, para virar um feature caso se faça algum modelo de ML
 category_price_mean= df.groupby("categories")['prices'].mean()
-
 df['categories_mean_price'] = df['categories'].map(category_price_mean)
 
+#Transforma qtde de livros em estoque em número
 df['qtde_in_stocks'] =df['qtde_in_stocks'].astype(int)
 
-
+#Cria um DF para ser usado em modelos de ML, sendo que o star_rating é a variavel alvo e as outras 3 são os features
 df_for_ml = df[['categories_mean_price','prices','qtde_in_stocks','star_rating']]
 
-
+#Cria dois DF's, um de teste e um de treino
 train_df, test_df = train_test_split(df_for_ml, train_size= 0.8 , random_state= 69)
+
+#Endpoints da API
 
 
 @app.get("/api/v1/books")
 def read_books():
+    """Lista todos os livros cadastrados"""
     titulos = df['titles'].tolist()
     return titulos
 
 
 
-
 @app.get("/api/v1/books/top-rated")
 def top_20_rated_books():
+    """Lista os top 20 livros cadastrados de acordo com a pontuação em estrelas"""
     ordered_df = df[['titles','star_rating']].sort_values(by = "star_rating" , ascending= False)
     top_20_books = ordered_df['titles'].head(20)
     return top_20_books.tolist()
@@ -159,12 +164,14 @@ def top_20_rated_books():
 
 @app.get("/api/v1/books/{id}")
 def read_book_detail(id : int):
+    """Busca o livro pela o ID cadastrado no banco de dados"""
     book_information = df.iloc[id]
     return book_information.to_dict()
 
 
 @app.get("/api/v1/books/")
 def read_book_title_or_category(title : str | None = None , categorie :str | None = None ):
+    """Filtra os livros pelo título e/ou categoria"""
     if title:
         filtered_df = df.loc[df['titles'].str.contains(title, case = False, na = False)]
 
@@ -177,12 +184,14 @@ def read_book_title_or_category(title : str | None = None , categorie :str | Non
 
 @app.get("/api/v1/categories")
 def list_all_categories():
+    """Lista todas as categorias"""
     categorias = df['categories'].drop_duplicates().to_list()
     return categorias
 
 
 @app.get("/api/v1/health")
 def health_check():
+    """Checa o status da API"""
     return {
         "status": "ok",
         "timestamp": datetime.utcnow().isoformat() + "Z",
@@ -196,12 +205,14 @@ def health_check():
 
 @app.get("/api/v1/stats/overview")
 def books_stats():
+    """Traz estatísticas gerais dos livros"""
     stats = df['star_rating'].describe().to_dict()
     return stats
     
 
 @app.get("/api/v1/stats/categories")
 def categories_stats(current_user: TokenData = Depends(get_current_user)):
+    """Traz estatísticas gerais das categorias"""
     stats_categories = df.groupby('categories')['star_rating'].describe()
     stats_categories = stats_categories.fillna(0)
     return stats_categories.to_dict(orient="index")
@@ -210,6 +221,7 @@ def categories_stats(current_user: TokenData = Depends(get_current_user)):
    
 @app.get("/api/v1/books/price-range/")
 def books_by_price_range(min : float, max :float):
+    """Traz o price range dos livros"""
     filtered_df = df[(df['prices'] >= min) & (df['prices'] <= max)]
     return filtered_df.to_dict(orient='records')
 
@@ -219,15 +231,23 @@ def books_by_price_range(min : float, max :float):
 
 @app.get("/api/v1/ml/features")
 def get_features():
+    """Gera os features"""
     df_copy = df[['prices','categories_mean_price','qtde_in_stocks']]
     return df_copy.to_dict(orient = 'records')
 
 @app.get("/api/v1/ml/training-data")
 def get_training_data():
+    """Gera os dados de treino"""
     return train_df.to_dict(orient = 'records')
 
 @app.post("/api/v1/ml/predictions")
 def send_prediction_rate(predictions: dict):
+    """
+    Adiciona uma predição
+
+    -**titles** = título do livro
+    -**pred_rating** = qtde de estrelas prevista
+    """
     titles = predictions.get("title")
     pred_rating = predictions.get("pred_rating")
     return f"Recebido: {titles} - Nota prevista: {pred_rating}"
